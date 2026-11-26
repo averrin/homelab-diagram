@@ -97,9 +97,11 @@ def draw_gateway(svg, gateway, addresses):
     wan = next(port for port in gateway["ports"] if port["role"] == "WAN")
     wan_color = "#f18c70"
     svg.line([(1039, 187), (1039, 321)], wan_color, line_width(wan["negotiated_mbps"]))
+    svg.text(1027, 224, gateway["isp"], 13, wan_color, 700, "end")
     svg.text(1051, 223, "WAN " + speed(wan["negotiated_mbps"]), 12, wan_color, mono=True)
 
     card(svg, 420, 257, 723, 237, gateway["name"], LINK, 225)
+    svg.line([(1039, 257), (1039, 343)], wan_color, line_width(wan["negotiated_mbps"]))
     svg.text(444, 289, gateway["model"] + "  ·  Router / firewall", 21, weight=700)
     details = ["UniFi Network  ·  Routed LAN"]
     if all(gateway[key] in addresses for key in ("management_key", "upstream_key")):
@@ -107,6 +109,7 @@ def draw_gateway(svg, gateway, addresses):
                    "WAN " + addresses[gateway["upstream_key"]]]
     svg.text(444, 313, "   /   ".join(details), 13, MUTED, mono=True)
 
+    svg.text(444, 334, "Negotiated speed / hardware maximum", 12, MUTED)
     for index, port in enumerate(gateway["ports"]):
         x = 444 + 134 * index
         color = wan_color if port["role"] == "WAN" else LINK
@@ -122,7 +125,7 @@ def draw_gateway(svg, gateway, addresses):
         value = speed(port["negotiated_mbps"]) if active else "DOWN"
         svg.text(x + 59, 430, value + " / " + speed(port["max_mbps"]), 11,
                  color, anchor="middle", mono=True)
-    svg.text(444, 472, "Port labels show negotiated speed / hardware maximum", 13, MUTED)
+
 
 
 def draw_edge(svg, tunnel, addresses):
@@ -158,31 +161,54 @@ def draw_networks(svg, networks, addresses):
         svg.text(73, y + 41, ssid + (f"  /  {subnet}" if subnet else ""), 11, TEXT, mono=True)
         svg.text(73, y + 59, network["dns"], 11, MUTED)
 
-    card(svg, 48, 396, 330, 134, "Legend", MUTED)
+    card(svg, 48, 396, 330, 157, "Legend", MUTED)
     entries = [(3, None, "#f18c70", "WAN · 1G negotiated"),
-               (2, "5 5", LINK, "UniFi topology · port mapping unknown"),
+               (3, None, LINK, "LAN · 1G negotiated"),
+               (2, "5 5", MUTED, "Cable connected · link down"),
                (2, "3 5", "#f4a657", "Cloudflare ingress and origin routes"),
                (2, "4 4", "#57d4aa", "USB status feed")]
     for index, (width, dash, color, label) in enumerate(entries):
-        y = 421 + index * 27
+        y = 421 + index * 26
         svg.line([(66, y), (102, y)], color, width, dash)
         svg.text(113, y + 4, label, 11, MUTED)
 
 
 def draw_devices(svg, inventory, addresses):
     y = 650
-    centers = [192, 512, 832, 1152, 1472]
-    bus = 574
-    svg.line([(780, 494), (780, bus)], LINK, 2, "5 5")
-    svg.line([(centers[0], bus), (centers[3], bus)], LINK, 2, "5 5")
-    for center in centers[:4]:
-        svg.line([(center, bus), (center, y - 25)], LINK, 2, "5 5")
+    centers = {"digitus": 192, "u7_first": 512, "u7_second": 832, "thinkcentre": 1152}
+    for index, port in enumerate(inventory["gateway"]["ports"]):
+        if port["role"] != "LAN":
+            continue
+        start = 503 + 134 * index
+        end = centers[port["target"]]
+        bend = (575, 601, 601, 563)[index]
+        rate = port.get("negotiated_mbps")
+        svg.line([(start, 445), (start, bend), (end, bend), (end, y - 24)],
+                 LINK if rate else MUTED, line_width(rate), None if rate else "5 5")
+
     svg.line([(1320, 707), (1310, 707), (1310, 815), (1120, 815), (1120, 798)],
              "#57d4aa", 2, "4 4")
 
     hosts = inventory["hosts"]
-    for index, device in enumerate(inventory["access_points"] + [hosts["dietpi"], hosts["thinkcentre"]]):
-        x = centers[index] - 144
+    switch = hosts["digitus"]
+    card(svg, 48, y, 288, 148, switch["name"], LINK)
+    svg.text(64, y + 26, f'{switch["ports"]}-port switch · {switch["chassis"]}', 15, weight=700)
+    for index in range(switch["ports"]):
+        x = 64 + index * 31
+        svg.rect(x, y + 52, 24, 18, rx=3, fill=BG, stroke=MUTED)
+        svg.text(x + 12, y + 65, index + 1, 9, MUTED, anchor="middle", mono=True)
+    svg.text(64, y + 97, "Cable to gateway LAN 1 · link down", 11, MUTED)
+    svg.text(64, y + 118, "Switch port assignments unknown", 11, MUTED)
+
+    dietpi = hosts["dietpi"]
+    card(svg, 48, 853, 288, 92, dietpi["name"], LINK)
+    detail = addresses.get(dietpi["address_key"], "LAN host")
+    svg.text(64, 875, detail, 11, LINK, mono=True)
+    for row, (name, description) in enumerate(dietpi["services"]):
+        svg.text(64, 897 + row * 17, f"{name} · {description}", 10, MUTED)
+
+    for device in inventory["access_points"] + [hosts["thinkcentre"]]:
+        x = centers[device["address_key"]] - 144
         card(svg, x, y, 288, 148, device["name"], LINK)
         detail = addresses.get(device["address_key"])
         if "radios" in device:
@@ -229,7 +255,7 @@ def draw_coolify(svg, groups, top, height):
 
 def render(inventory, addresses):
     svg = SVG()
-    top = 890
+    top = 990
     groups = inventory["groups"]
     coolify_height = 122 + 40 * max(len(group["services"]) for group in groups)
     height = top + coolify_height + 58

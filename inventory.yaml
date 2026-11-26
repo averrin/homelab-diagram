@@ -6,13 +6,14 @@ gateway:
   name: Cloud Gateway Ultra
   model: UCG Ultra
   management_key: gateway
+  isp: T-Mobile Czech DSL
   upstream_key: gateway_upstream
   ports:
-    - {number: 1, role: LAN, max_mbps: 1000, state: down}
-    - {number: 2, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
-    - {number: 3, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
-    - {number: 4, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
-    - {number: 5, role: WAN, max_mbps: 2500, state: up, negotiated_mbps: 1000}
+    - {number: 1, target: digitus, role: LAN, max_mbps: 1000, state: down}
+    - {number: 2, target: u7_first, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
+    - {number: 3, target: u7_second, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
+    - {number: 4, target: thinkcentre, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
+    - {number: 5, target: isp, role: WAN, max_mbps: 2500, state: up, negotiated_mbps: 1000}
 
 networks:
   - vlan: 1
@@ -59,6 +60,10 @@ tunnel:
     - {label: Secondary wildcard, host_key: cf_secondary_wildcard, origin: proxy, port: 80}
 
 hosts:
+  digitus:
+    name: Digitus
+    ports: 8
+    chassis: 10-inch
   dietpi:
     name: DietPi
     address_key: dietpi

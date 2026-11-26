@@ -4,7 +4,7 @@
 
 ![Карта домашней инфраструктуры](docs/homelab.svg)
 
-Модели, состояния портов, согласованные скорости и каналы точек доступа сверены с локальным [UniFi Network API](https://developer.ui.com/network/v11.0.97/getadopteddevicedetails). Пунктир от шлюза показывает связь по данным UniFi. Соответствие устройств конкретным LAN-портам неизвестно. Таблица справа показывает маршруты [Cloudflare Tunnel](https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/configurations/methods/get/), а также проверенные приложения Access. Порты в этой таблице относятся к HTTP-адресатам туннеля.
+Модели, состояния портов, согласованные скорости и каналы точек доступа сверены с локальным [UniFi Network API](https://developer.ui.com/network/v11.0.97/getadopteddevicedetails). Привязки портов шлюза взяты из скриншота UniFi и уточнения владельца. Digitus подключён к LAN 1. Пунктир отмечает кабель, на котором UniFi показывает состояние DOWN. Номера портов на самом Digitus показаны без привязок к устройствам. Таблица справа показывает маршруты [Cloudflare Tunnel](https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/configurations/methods/get/), а также проверенные приложения Access. Порты в этой таблице относятся к HTTP-адресатам туннеля.
 
 ## Сборка
 

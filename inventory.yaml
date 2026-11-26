@@ -2,34 +2,82 @@ meta:
   title: Averrin Homelab
   date: 26 November 2026
 
-perimeter:
-  - name: Remote clients
-    note: HTTPS from the internet
-  - name: Cloudflare
-    note: Tunnel · Access on protected routes
-  - name: ThinkCentre
-    note: Coolify · Docker · LAN host
-    address_key: thinkcentre
-  - name: Cloudflare R2
-    note: Coolify and volume backups
-perimeter_links: [HTTPS, Tunnel, Backups]
+gateway:
+  name: Cloud Gateway Ultra
+  model: UCG Ultra
+  management_key: gateway
+  upstream_key: gateway_upstream
+  ports:
+    - {number: 1, role: LAN, max_mbps: 1000, state: down}
+    - {number: 2, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
+    - {number: 3, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
+    - {number: 4, role: LAN, max_mbps: 1000, state: up, negotiated_mbps: 1000}
+    - {number: 5, role: WAN, max_mbps: 2500, state: up, negotiated_mbps: 1000}
 
-lan:
-  - name: LAN clients
-    note: Local DNS via Pi-hole
-    detail: Open services using local names
-    link: LAN
-    outgoing: true
-  - name: DietPi
-    note: Uptime Kuma · HTTP(S) monitoring
-    detail: Imports endpoints from Coolify
-    link: Polls
+networks:
+  - vlan: 1
+    name: Default
+    color: "#79c0ff"
+    subnet_key: default_subnet
+    wifi: IoT Wi-Fi
+    ssid_key: default_ssid
+    dns: DHCP DNS · UniFi gateway
+  - vlan: 2
+    name: Pi-holed Wi-Fi
+    color: "#57d4aa"
+    subnet_key: pihole_subnet
+    wifi: Pi-hole Wi-Fi
+    ssid_key: pihole_ssid
+    dns: DHCP DNS · DietPi + ThinkCentre replica
+
+access_points:
+  - name: U7 First Floor
+    model: U7 Lite
+    address_key: u7_first
+    radios:
+      - {band: 2.4 GHz, channel: 11, width_mhz: 20}
+      - {band: 5 GHz, channel: 128, width_mhz: 160}
+  - name: U7 Second Floor
+    model: U7 Lite
+    address_key: u7_second
+    radios:
+      - {band: 2.4 GHz, channel: 6, width_mhz: 20}
+      - {band: 5 GHz, channel: 44, width_mhz: 160}
+
+tunnel:
+  name: Shodan
+  fallback: HTTP 404
+  origin_primary: ThinkCentre
+  origin_secondary: LAN proxy
+  routes:
+    - {label: Coolify, host_key: cf_coolify, origin: thinkcentre, port: 8000, access: Cloudflare Access}
+    - {label: Public website, host_key: cf_site, origin: thinkcentre, port: 80}
+    - {label: Home Assistant, host_key: cf_ha, origin: thinkcentre, port: 80, access: Cloudflare Access}
+    - {label: Archive ingestion, host_key: cf_archive, origin: thinkcentre, port: 80, path: /v1/entries}
+    - {label: Primary wildcard, host_key: cf_wildcard, origin: proxy, port: 80}
+    - {label: Secondary domain, host_key: cf_secondary, origin: proxy, port: 80}
+    - {label: Secondary wildcard, host_key: cf_secondary_wildcard, origin: proxy, port: 80}
+
+hosts:
+  dietpi:
+    name: DietPi
     address_key: dietpi
-    outgoing: true
-  - name: LilyGO T4-S3
-    note: USB status display
-    detail: Displays t4-infra checks
-    link: USB
+    services:
+      - [Pi-hole, Primary DNS for VLAN 2]
+      - [Uptime Kuma, HTTP monitoring · TCP 3001]
+  thinkcentre:
+    name: ThinkCentre
+    address_key: thinkcentre
+    services:
+      - [Coolify, Docker management · TCP 8000]
+      - [HTTP proxy, Tunnel and LAN routing · TCP 80]
+      - [Home Assistant, LAN access · TCP 8123]
+  proxy:
+    name: LAN proxy
+    address_key: proxy
+  display:
+    name: LilyGO T4-S3
+    note: USB status display · t4-infra
 
 groups:
   - name: Network & operations

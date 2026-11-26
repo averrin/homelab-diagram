@@ -9,7 +9,7 @@ import subprocess
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent
-W = 1472
+W = 1680
 BG = "#0b0f15"
 PANEL = "#111821"
 PANEL2 = "#161f2b"
@@ -30,9 +30,10 @@ class SVG:
         self.add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" '
                  f'fill="{fill}" stroke="{stroke}" stroke-width="{sw}" opacity="{op}"{d}/>')
 
-    def text(self, x, y, s, size=14, fill=TEXT, weight=400, anchor="start", ls=0, op=1):
+    def text(self, x, y, s, size=14, fill=TEXT, weight=400, anchor="start", ls=0, op=1, mono=False):
         lsa = f' letter-spacing="{ls}"' if ls else ""
-        self.add(f'<text x="{x:.1f}" y="{y:.1f}" font-family="{SANS}" font-size="{size}" fill="{fill}" '
+        font = "DejaVu Sans Mono" if mono else SANS
+        self.add(f'<text x="{x:.1f}" y="{y:.1f}" font-family="{font}" font-size="{size}" fill="{fill}" '
                  f'font-weight="{weight}" text-anchor="{anchor}" opacity="{op}"{lsa}>{html.escape(str(s))}</text>')
 
     def line(self, pts, color, sw=3, dash=None, r=10, op=1, cap="round"):
@@ -76,77 +77,187 @@ def rounded(pts, r):
     return d
 
 
+def speed(mbps):
+    return f"{mbps / 1000:g}G" if mbps >= 1000 else f"{mbps}M"
+
+
+def card(svg, x, y, width, height, name, color, tab_width=210):
+    svg.rect(x, y, width, height, rx=9, stroke=color, sw=1)
+    # Cover the join between the tab and body to preserve the folder outline.
+    svg.rect(x, y - 24, tab_width, 35, rx=8, stroke=color, sw=1)
+    svg.rect(x + 1, y + 1, tab_width - 2, 12, rx=0, stroke="none")
+    svg.text(x + 14, y - 7, name, 13, TEXT, 700)
+
+
+def line_width(mbps):
+    return {1000: 3, 2500: 5}.get(mbps, 2)
+
+
+def draw_gateway(svg, gateway, addresses):
+    wan = next(port for port in gateway["ports"] if port["role"] == "WAN")
+    wan_color = "#f18c70"
+    svg.line([(1039, 187), (1039, 321)], wan_color, line_width(wan["negotiated_mbps"]))
+    svg.text(1051, 223, "WAN " + speed(wan["negotiated_mbps"]), 12, wan_color, mono=True)
+
+    card(svg, 420, 257, 723, 237, gateway["name"], LINK, 225)
+    svg.text(444, 289, gateway["model"] + "  ·  Router / firewall", 21, weight=700)
+    details = ["UniFi Network  ·  Routed LAN"]
+    if all(gateway[key] in addresses for key in ("management_key", "upstream_key")):
+        details = ["LAN " + addresses[gateway["management_key"]],
+                   "WAN " + addresses[gateway["upstream_key"]]]
+    svg.text(444, 313, "   /   ".join(details), 13, MUTED, mono=True)
+
+    for index, port in enumerate(gateway["ports"]):
+        x = 444 + 134 * index
+        color = wan_color if port["role"] == "WAN" else LINK
+        active = port["state"] == "up"
+        if not active:
+            color = MUTED
+        svg.rect(x, 343, 118, 102, rx=7, fill=PANEL2)
+        svg.text(x + 59, 364, f'{port["role"]} {port["number"]}', 12, color, 700, "middle", mono=True)
+        svg.rect(x + 38, 377, 42, 33, rx=4, fill=BG, stroke=color)
+        svg.add(f'<path d="M{x + 44} 382 h30 v15 h-6 v7 h-18 v-7 h-6 Z" '
+                f'fill="{PANEL2}" stroke="{color}"/>')
+        svg.rect(x + 46, 383, 7, 2, rx=0, fill=color, stroke="none")
+        value = speed(port["negotiated_mbps"]) if active else "DOWN"
+        svg.text(x + 59, 430, value + " / " + speed(port["max_mbps"]), 11,
+                 color, anchor="middle", mono=True)
+    svg.text(444, 472, "Port labels show negotiated speed / hardware maximum", 13, MUTED)
+
+
+def draw_edge(svg, tunnel, addresses):
+    orange = "#f4a657"
+    card(svg, 1192, 147, 440, 396, "Cloudflare · " + tunnel["name"], orange, 225)
+    svg.text(1212, 176, "HTTPS ingress → HTTP origins", 16, weight=700)
+    svg.text(1212, 198, "TCP 443 at Cloudflare  ·  Off-site backups in R2", 12, MUTED)
+    for index, route in enumerate(tunnel["routes"]):
+        y = 225 + index * 40
+        svg.line([(1212, y - 8), (1612, y - 8)], BORDER, 1)
+        label = addresses.get(route["host_key"], route["label"])
+        svg.text(1212, y + 5, label, 13, TEXT, 600)
+        origin = tunnel["origin_primary"] if route["origin"] == "thinkcentre" else tunnel["origin_secondary"]
+        details = [f'{origin}:{route["port"]}']
+        if route.get("access"):
+            details.append(route["access"])
+        if route.get("path"):
+            details.append(route["path"] + " only")
+        svg.text(1212, y + 22, "  ·  ".join(details), 11, orange, mono=True)
+    svg.text(1212, 524, "Unmatched requests  →  " + tunnel["fallback"], 12, MUTED)
+
+
+def draw_networks(svg, networks, addresses):
+    card(svg, 48, 147, 330, 205, "Networks", LINK)
+    for index, network in enumerate(networks):
+        y = 166 + index * 87
+        color = network["color"]
+        svg.rect(62, y, 302, 75, rx=6, fill=PANEL2)
+        svg.rect(62, y, 3, 75, rx=1, fill=color, stroke="none")
+        svg.text(73, y + 21, f'VLAN {network["vlan"]}  ·  {network["name"]}', 14, color, 700)
+        ssid = addresses.get(network["ssid_key"], network["wifi"])
+        subnet = addresses.get(network["subnet_key"])
+        svg.text(73, y + 41, ssid + (f"  /  {subnet}" if subnet else ""), 11, TEXT, mono=True)
+        svg.text(73, y + 59, network["dns"], 11, MUTED)
+
+    card(svg, 48, 396, 330, 134, "Legend", MUTED)
+    entries = [(3, None, "#f18c70", "WAN · 1G negotiated"),
+               (2, "5 5", LINK, "UniFi topology · port mapping unknown"),
+               (2, "3 5", "#f4a657", "Cloudflare ingress and origin routes"),
+               (2, "4 4", "#57d4aa", "USB status feed")]
+    for index, (width, dash, color, label) in enumerate(entries):
+        y = 421 + index * 27
+        svg.line([(66, y), (102, y)], color, width, dash)
+        svg.text(113, y + 4, label, 11, MUTED)
+
+
+def draw_devices(svg, inventory, addresses):
+    y = 650
+    centers = [192, 512, 832, 1152, 1472]
+    bus = 574
+    svg.line([(780, 494), (780, bus)], LINK, 2, "5 5")
+    svg.line([(centers[0], bus), (centers[3], bus)], LINK, 2, "5 5")
+    for center in centers[:4]:
+        svg.line([(center, bus), (center, y - 25)], LINK, 2, "5 5")
+    svg.line([(1320, 707), (1310, 707), (1310, 815), (1120, 815), (1120, 798)],
+             "#57d4aa", 2, "4 4")
+
+    hosts = inventory["hosts"]
+    for index, device in enumerate(inventory["access_points"] + [hosts["dietpi"], hosts["thinkcentre"]]):
+        x = centers[index] - 144
+        card(svg, x, y, 288, 148, device["name"], LINK)
+        detail = addresses.get(device["address_key"])
+        if "radios" in device:
+            subtitle = device["model"] + "  ·  Wi-Fi 7"
+            rows = [(radio["band"] + f'  ·  Ch {radio["channel"]}', f'{radio["width_mhz"]} MHz')
+                    for radio in device["radios"]]
+        else:
+            subtitle = "LAN host"
+            rows = device["services"]
+        svg.text(x + 16, y + 25, subtitle, 15, weight=700)
+        if detail:
+            svg.text(x + 16, y + 44, detail, 11, LINK, mono=True)
+        for row, (name, description) in enumerate(rows):
+            row_y = y + 66 + 26 * row
+            svg.text(x + 16, row_y, name, 11, TEXT, 700)
+            svg.text(x + 16, row_y + 12, description, 10, MUTED)
+
+    x = 1320
+    card(svg, x, y, 312, 66, hosts["display"]["name"], "#57d4aa")
+    svg.text(x + 15, y + 29, hosts["display"]["note"], 12, MUTED)
+    card(svg, x, 774, 312, 62, hosts["proxy"]["name"], "#f4a657")
+    svg.text(x + 15, 797, "Shodan origin  ·  TCP 80", 12, MUTED)
+    detail = addresses.get(hosts["proxy"]["address_key"])
+    if detail:
+        svg.text(x + 15, 816, detail, 11, "#f4a657", mono=True)
+
+
+def draw_coolify(svg, groups, top, height):
+    card(svg, 48, top, 1584, height, "ThinkCentre · Coolify", LINK)
+    svg.text(67, top + 27, "Production resources", 16, weight=700)
+    for index, group in enumerate(groups):
+        x = 67 + index * 392
+        y = top + 47
+        color = group["color"]
+        svg.rect(x, y, 372, height - 65, rx=7, fill=PANEL2)
+        svg.text(x + 12, y + 25, group["name"], 15, color, 700)
+        svg.text(x + 12, y + 43, "Coolify project · " + group["project"], 11, MUTED)
+        for row, (name, detail) in enumerate(group["services"]):
+            row_y = y + 54 + row * 40
+            svg.line([(x + 12, row_y), (x + 360, row_y)], BORDER, 1)
+            svg.text(x + 12, row_y + 16, name, 12, weight=700)
+            svg.text(x + 12, row_y + 32, detail, 11, MUTED)
+
+
 def render(inventory, addresses):
     svg = SVG()
+    top = 890
     groups = inventory["groups"]
-    row_heights = [
-        80 + 44 * max(len(group["services"]) for group in groups[index:index + 2])
-        for index in range(0, len(groups), 2)
-    ]
-    main_y = 301
-    group_y = main_y + 78
-    main_bottom = max(group_y + sum(row_heights) + 18 * len(row_heights), 755) + 8
-    height = main_bottom + 76
+    coolify_height = 122 + 40 * max(len(group["services"]) for group in groups)
+    height = top + coolify_height + 58
     svg.add('<defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">'
             '<circle cx="2" cy="2" r="1" fill="#1d2734"/></pattern></defs>')
     svg.rect(0, 0, W, height, rx=0, fill=BG, stroke="none")
     svg.rect(0, 0, W, height, rx=0, fill="url(#dots)", stroke="none")
-
     meta = inventory["meta"]
-    svg.text(48, 74, meta["title"], 47, weight=700)
-    svg.text(50, 110, "Infrastructure map  /  " + meta["date"], 16, MUTED)
+    svg.text(48, 76, meta["title"], 47, weight=700)
+    svg.text(1632, 65, meta["date"], 15, MUTED, anchor="end", mono=True)
 
-    def node(x, y, width, item, color):
-        svg.rect(x, y, width, 96, fill=PANEL)
-        svg.rect(x + 12, y + 15, 3, 65, rx=1, fill=color, stroke="none")
-        svg.text(x + 25, y + 32, item["name"], 20, weight=700)
-        svg.text(x + 25, y + 55, item["note"], 12, MUTED)
-        detail = addresses.get(item.get("address_key"), item.get("detail"))
-        if detail:
-            svg.text(x + 25, y + 75, detail, 12, color)
-
-    card_width = 260
-    for index, item in enumerate(inventory["perimeter"]):
-        x = 48 + 372 * index
-        node(x, 152, card_width, item, LINK)
-        if index < len(inventory["perimeter_links"]):
-            start, end = x + card_width + 8, x + 364
-            svg.arrow([(start, 205), (end, 205)], LINK)
-            svg.text((start + end) / 2, 190, inventory["perimeter_links"][index],
-                     12, LINK, anchor="middle")
-
-    svg.arrow([(922, 248), (922, main_y)], LINK)
-    for index, item in enumerate(inventory["lan"]):
-        y = 382 + index * 120
-        color = "#56d5aa"
-        node(48, y, card_width, item, color)
-        start, end = (316, 411) if item.get("outgoing") else (411, 316)
-        svg.arrow([(start, y + 51), (end, y + 51)], color)
-        svg.text(364, y + 38, item["link"], 12, color, anchor="middle")
-
-    svg.rect(420, main_y, 1004, main_bottom - main_y, fill=PANEL)
-    svg.text(446, main_y + 34, "Coolify on ThinkCentre", 24, weight=700)
-    svg.text(446, main_y + 58, "Production resources by role", 13, MUTED)
-
-    y = group_y
-    for index, group in enumerate(groups):
-        column = index % 2
-        x = 446 + column * 486
-        color = group["color"]
-        services = group["services"]
-        panel_height = row_heights[index // 2]
-        svg.rect(x, y, 466, panel_height, fill=PANEL2)
-        svg.text(x + 17, y + 29, group["name"], 19, color, 700)
-        svg.text(x + 17, y + 50, "Coolify project · " + group["project"], 12, MUTED)
-        for row, (name, detail) in enumerate(services):
-            row_y = y + 66 + row * 44
-            svg.line([(x + 17, row_y), (x + 449, row_y)], BORDER, sw=1)
-            svg.text(x + 17, row_y + 17, name, 14, weight=600)
-            svg.text(x + 17, row_y + 34, detail, 12, MUTED)
-        if column == 1:
-            y += panel_height + 18
-
-    svg.text(48, height - 31, "Logical connections  ·  Coolify inventory and homelab notes", 13, MUTED)
+    svg.add('<path d="M732 184 H1029 Q1065 184 1065 157 Q1065 136 1041 129 '
+            'Q1033 101 1000 101 Q977 68 935 79 Q899 54 854 81 Q812 77 788 111 '
+            'Q744 109 733 140 Q710 145 710 164 Q710 184 732 184 Z" '
+            f'fill="{PANEL2}" stroke="{BORDER}" stroke-width="2"/>')
+    svg.text(889, 139, "Internet", 24, weight=700, anchor="middle")
+    svg.text(889, 164, "WAN uplink   /   Remote HTTPS", 12, MUTED, anchor="middle", mono=True)
+    svg.arrow([(1065, 157), (1190, 157)], "#f4a657", 2, "3 5")
+    svg.arrow([(1224, 543), (1224, 599), (1180, 599), (1180, 625)], "#f4a657", 2, "3 5")
+    svg.arrow([(1632, 515), (1650, 515), (1650, 801), (1632, 801)], "#f4a657", 2, "3 5")
+    draw_gateway(svg, inventory["gateway"], addresses)
+    draw_edge(svg, inventory["tunnel"], addresses)
+    draw_networks(svg, inventory["networks"], addresses)
+    svg.line([(1152, 798), (1152, top)], LINK, 2)
+    draw_devices(svg, inventory, addresses)
+    draw_coolify(svg, groups, top, coolify_height)
+    svg.text(48, height - 23, "Sources  ·  UniFi Network  /  Cloudflare  /  Coolify  /  Homelab notes",
+             13, MUTED, mono=True)
     return svg.render(height)
 
 

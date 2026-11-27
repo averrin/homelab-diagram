@@ -1,12 +1,26 @@
 meta:
   title: Averrin Homelab
-  date: 26 November 2026
+  date: 27 November 2026
+
+isp_router:
+  name: T-Mobile Czech DSL
+  model: Sagemcom
+  address_key: isp_router
+  wifi: Provider Wi-Fi
+  clients: [TCL TV]
+
+home_automation:
+  zigbee: Zigbee network
+  zigbee_note: Coordinator and devices pending confirmation
+  wifi_note: UniFi IoT Wi-Fi · Default network
+  wifi_devices:
+    - [U7 First Floor, Living room lamp and bulb relay]
+    - [U7 Second Floor, Second desk lamp]
 
 gateway:
   name: Cloud Gateway Ultra
   model: UCG Ultra
   management_key: gateway
-  isp: T-Mobile Czech DSL
   upstream_key: gateway_upstream
   ports:
     - {number: 1, target: digitus, role: LAN, max_mbps: 1000, state: down}

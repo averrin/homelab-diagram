@@ -1,8 +1,10 @@
 # Averrin Homelab
 
-Карта домашней инфраструктуры на 26 ноября 2026 года. На ней показаны шлюз UniFi с физическими портами, две точки U7 Lite, VLAN, локальные узлы, семь маршрутов Cloudflare Tunnel Shodan и ресурсы Coolify.
+Карта домашней инфраструктуры на 27 ноября 2026 года. На ней показаны шлюз UniFi с физическими портами, две точки U7 Lite, VLAN, локальные узлы, семь маршрутов Cloudflare Tunnel Shodan и ресурсы Coolify.
 
 ![Карта домашней инфраструктуры](docs/homelab.svg)
+
+Провайдерский роутер T-Mobile стоит перед WAN UniFi. У него отдельная сеть Wi-Fi с телевизором. UniFi раздаёт ещё две сети. По данным UniFi, лампа у второго стола, лампа в гостиной и реле лампы подключены к IoT Wi-Fi. Инвентарь Zigbee пока ожидает подтверждения.
 
 Модели, состояния портов, согласованные скорости и каналы точек доступа сверены с локальным [UniFi Network API](https://developer.ui.com/network/v11.0.97/getadopteddevicedetails). Привязки портов шлюза взяты из скриншота UniFi и уточнения владельца. Digitus подключён к LAN 1. Пунктир отмечает кабель, на котором UniFi показывает состояние DOWN. Номера портов на самом Digitus показаны без привязок к устройствам. Таблица справа показывает маршруты [Cloudflare Tunnel](https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/subresources/configurations/methods/get/), а также проверенные приложения Access. Порты в этой таблице относятся к HTTP-адресатам туннеля.
 

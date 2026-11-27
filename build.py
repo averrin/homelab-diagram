@@ -93,12 +93,25 @@ def line_width(mbps):
     return {1000: 3, 2500: 5}.get(mbps, 2)
 
 
+def draw_isp(svg, router, addresses):
+    amber = "#f18c70"
+    svg.line([(710, 157), (674, 157)], amber, 2)
+    svg.line([(674, 202), (714, 202)], LINK, 2, "4 4")
+    card(svg, 420, 137, 254, 76, router["name"], amber)
+    svg.text(436, 164, router["model"] + " · Provider router", 15, weight=700)
+    address = addresses.get(router["address_key"])
+    if address:
+        svg.text(436, 188, address, 11, amber, mono=True)
+    svg.text(724, 209, router["wifi"] + "  →  " + " · ".join(router["clients"]), 13, LINK)
+
+
 def draw_gateway(svg, gateway, addresses):
     wan = next(port for port in gateway["ports"] if port["role"] == "WAN")
     wan_color = "#f18c70"
-    svg.line([(1039, 187), (1039, 321)], wan_color, line_width(wan["negotiated_mbps"]))
-    svg.text(1027, 224, gateway["isp"], 13, wan_color, 700, "end")
-    svg.text(1051, 223, "WAN " + speed(wan["negotiated_mbps"]), 12, wan_color, mono=True)
+    svg.line([(650, 213), (650, 246), (1039, 246), (1039, 257)],
+             wan_color, line_width(wan["negotiated_mbps"]))
+    svg.text(1039, 232, "WAN " + speed(wan["negotiated_mbps"]), 12,
+             wan_color, anchor="middle", mono=True)
 
     card(svg, 420, 257, 723, 237, gateway["name"], LINK, 225)
     svg.line([(1039, 257), (1039, 343)], wan_color, line_width(wan["negotiated_mbps"]))
@@ -236,6 +249,21 @@ def draw_devices(svg, inventory, addresses):
         svg.text(x + 15, 816, detail, 11, "#f4a657", mono=True)
 
 
+def draw_automation(svg, automation):
+    purple = "#bc8cff"
+    svg.line([(1087, 798), (1087, 854)], purple, 2)
+    card(svg, 368, 854, 928, 124, "Home Assistant · ThinkCentre", purple, 253)
+
+    svg.rect(384, 867, 342, 96, rx=6, fill=PANEL2)
+    svg.text(398, 890, automation["zigbee"], 14, purple, 700)
+    svg.text(398, 913, automation["zigbee_note"], 11, MUTED)
+
+    svg.rect(742, 867, 538, 96, rx=6, fill=PANEL2)
+    svg.text(756, 890, automation["wifi_note"], 14, LINK, 700)
+    for index, (access_point, devices) in enumerate(automation["wifi_devices"]):
+        svg.text(756, 913 + index * 19, f"{access_point}  /  {devices}", 12, MUTED)
+
+
 def draw_coolify(svg, groups, top, height):
     card(svg, 48, top, 1584, height, "ThinkCentre · Coolify", LINK)
     svg.text(67, top + 27, "Production resources", 16, weight=700)
@@ -255,7 +283,7 @@ def draw_coolify(svg, groups, top, height):
 
 def render(inventory, addresses):
     svg = SVG()
-    top = 990
+    top = 1025
     groups = inventory["groups"]
     coolify_height = 122 + 40 * max(len(group["services"]) for group in groups)
     height = top + coolify_height + 58
@@ -276,13 +304,15 @@ def render(inventory, addresses):
     svg.arrow([(1065, 157), (1190, 157)], "#f4a657", 2, "3 5")
     svg.arrow([(1224, 543), (1224, 599), (1180, 599), (1180, 625)], "#f4a657", 2, "3 5")
     svg.arrow([(1632, 515), (1650, 515), (1650, 801), (1632, 801)], "#f4a657", 2, "3 5")
+    draw_isp(svg, inventory["isp_router"], addresses)
     draw_gateway(svg, inventory["gateway"], addresses)
     draw_edge(svg, inventory["tunnel"], addresses)
     draw_networks(svg, inventory["networks"], addresses)
-    svg.line([(1152, 798), (1152, top)], LINK, 2)
+    svg.line([(1194, 798), (1194, 820), (1310, 820), (1310, top)], LINK, 2)
     draw_devices(svg, inventory, addresses)
+    draw_automation(svg, inventory["home_automation"])
     draw_coolify(svg, groups, top, coolify_height)
-    svg.text(48, height - 23, "Sources  ·  UniFi Network  /  Cloudflare  /  Coolify  /  Homelab notes",
+    svg.text(48, height - 23, "Sources  ·  UniFi Network  /  Cloudflare  /  Coolify  /  Sagemcom UI  /  Homelab notes",
              13, MUTED, mono=True)
     return svg.render(height)
 
